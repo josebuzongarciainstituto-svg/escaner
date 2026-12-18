@@ -21,7 +21,7 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;backgrou
 #msg{position:absolute;left:0;right:0;top:44%;padding:0 28px;text-align:center;color:#6f7782;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;pointer-events:none}
 #msg.hidden{display:none}
 
-/* MARCO DE ESCANEO: solo el contorno, sin láser propio */
+/* ===== RECUADRO DE ESCANEO ===== */
 #scanbox{
   position:absolute; left:0; top:0;
   transform:translate(-50%,-50%);
@@ -30,7 +30,9 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;backgrou
   border:2px solid rgba(130,235,255,.9);
   border-radius:12px;
   box-shadow:0 0 0 1px rgba(130,235,255,.25), inset 0 0 22px rgba(50,150,255,.25);
+  overflow:hidden;
   z-index:2;
+  will-change: left, top, width, height;
 }
 #scanbox.on{opacity:1}
 #scanbox .corner{
@@ -42,8 +44,39 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;backgrou
 #scanbox .corner.bl{bottom:-2px;left:-2px;border-right:none;border-top:none}
 #scanbox .corner.br{bottom:-2px;right:-2px;border-left:none;border-top:none}
 
+/* Láser que recorre el recuadro de arriba a abajo */
+#scanbox .laser{
+  position:absolute; left:0; right:0; top:0; height:70px;
+  background: linear-gradient(180deg,
+    rgba(130,235,255,0) 0%,
+    rgba(130,235,255,.35) 30%,
+    rgba(130,235,255,.9) 48%,
+    #ffffff 50%,
+    rgba(130,235,255,.9) 52%,
+    rgba(130,235,255,.35) 70%,
+    rgba(130,235,255,0) 100%);
+  filter: drop-shadow(0 0 14px rgba(130,235,255,1));
+  animation: laserUpDown 1.4s cubic-bezier(.45,.05,.55,.95) infinite alternate;
+  pointer-events:none;
+  will-change: transform;
+}
+#scanbox .laser::after{
+  content:""; position:absolute; left:0; right:0; top:50%; height:3px;
+  background:#ffffff;
+  box-shadow: 0 0 14px #82ebff, 0 0 30px #82ebff, 0 0 60px #50a0ff;
+}
+@keyframes laserUpDown{
+  0%   { transform: translateY(-70px) }
+  100% { transform: translateY(var(--laser-travel, 400px)) }
+}
+
 /* ===== HOLOGRAMA (base original) ===== */
-#holo{display:none;position:absolute;left:0;top:0;perspective:900px;pointer-events:none;z-index:4}
+#holo{
+  display:none; position:absolute; left:0; top:0;
+  transform:translate(-50%,-50%);
+  perspective:900px; pointer-events:none; z-index:4;
+  will-change: left, top, width, height;
+}
 #holo.on{display:block}
 #hin{width:100%;height:100%;opacity:0}
 #hin.in{animation:holoIn 1.3s cubic-bezier(.2,.8,.2,1) forwards}
@@ -90,6 +123,7 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;backgrou
   <div id="scanbox">
     <div class="corner tl"></div><div class="corner tr"></div>
     <div class="corner bl"></div><div class="corner br"></div>
+    <div class="laser"></div>
   </div>
 
   <div id="holo"><div id="hin"><div id="hbob">
@@ -110,7 +144,7 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;backgrou
 </div>
 
 <script>
-/* Cartas */
+/* ===== Cartas ===== */
 const IMG = {
   AC:"cartas/AC.jpg", AD:"cartas/AD.jpg", AH:"cartas/AH.jpg", AS:"cartas/AS.jpg",
   "2C":"cartas/2C.jpg","2D":"cartas/2D.jpg","2H":"cartas/2H.jpg","2S":"cartas/2S.jpg",
@@ -140,7 +174,14 @@ const setup = $("setup"), ranksEl = $("ranks"), suitsEl = $("suits");
 const simg = $("simg"), sname = $("sname");
 
 const ctx = fx.getContext("2d",{alpha:true});
-const state = { W:0, H:0, box:null, scanning:false, scanT:0, lastDetect:0 };
+const state = {
+  W:0, H:0,
+  box:null,
+  scanning:false,
+  scanT:0,
+  lastDetect:0,
+  detected:false
+};
 let stream = null, running = false;
 
 let forced = localStorage.getItem("forcedCard") || null;
@@ -148,7 +189,7 @@ if (forced && !IMG[forced]) forced = null;
 
 const ASPECT = 5/7;
 
-/* Canvas */
+/* ===== Canvas ===== */
 function resize(){
   const dpr = Math.min(window.devicePixelRatio||1, 2);
   const r = fx.getBoundingClientRect();
@@ -156,15 +197,11 @@ function resize(){
   fx.height = Math.round(r.height*dpr);
   ctx.setTransform(dpr,0,0,dpr,0,0);
   state.W = r.width; state.H = r.height;
-  if (!state.box){
-    const h = Math.min(state.H*0.55, state.W/ASPECT);
-    state.box = { cx: state.W/2, cy: state.H/2, w: h*ASPECT, h };
-  }
 }
 window.addEventListener("resize", resize);
 resize();
 
-/* Cámara */
+/* ===== Cámara ===== */
 async function startCamera(){
   if (stream) return;
   try{
@@ -185,7 +222,7 @@ async function startCamera(){
   }
 }
 
-/* Detección: ventana 5:7 con mayor contraste */
+/* ===== Detección: ventana 5:7 más contrastada, adaptativa ===== */
 const det = document.createElement("canvas");
 const dctx = det.getContext("2d",{willReadFrequently:true});
 const DW = 96, DH = 96;
@@ -212,6 +249,249 @@ function detectCard(){
     for (let x=0;x<DW;x++){
       rs += sc[y*DW+x];
       integ[(y+1)*(DW+1)+(x+1)] = integ[y*(DW+1)+(x+1)] + rs;
+    }
+  }
+  const rectSum = (x,y,w,h) => {
+    const x2=x+w, y2=y+h;
+    return integ[y2*(DW+1)+x2] - integ[y*(DW+1)+x2]
+         - integ[y2*(DW+1)+x] + integ[y*(DW+1)+x];
+  };
+
+  let best = { s:-1, x:0, y:0, w:0, h:0 };
+  for (const frac of [0.35, 0.5, 0.65, 0.8]) {
+    const winH = Math.round(DH*frac);
+    const winW = Math.round(winH*ASPECT);
+    if (winW > DW || winH > DH) continue;
+    for (let y=0;y+winH<=DH;y+=2)
+      for (let x=0;x+winW<=DW;x+=2){
+        const s = rectSum(x,y,winW,winH) / (winW*winH);
+        if (s > best.s) best = { s, x, y, w:winW, h:winH };
+      }
+  }
+  if (best.s < 0) return null;
+
+  const vw = cam.videoWidth||1280, vh = cam.videoHeight||720;
+  const sw = state.W, sh = state.H;
+  const scale = Math.max(sw/vw, sh/vh);
+  const dispW = vw*scale, dispH = vh*scale;
+  const offX = (sw-dispW)/2, offY = (sh-dispH)/2;
+
+  const cx = offX + (best.x + best.w/2)/DW * dispW;
+  const cy = offY + (best.y + best.h/2)/DH * dispH;
+  let w = (best.w/DW) * dispW;
+  let h = w / ASPECT;
+  return { cx, cy, w, h };
+}
+
+function smoothBox(prev, next, k=0.6){
+  if (!prev) return next;
+  return {
+    cx: prev.cx + (next.cx-prev.cx)*k,
+    cy: prev.cy + (next.cy-prev.cy)*k,
+    w:  prev.w  + (next.w -prev.w )*k,
+    h:  prev.h  + (next.h -prev.h )*k
+  };
+}
+
+function applyBox(el, box){
+  el.style.width  = box.w+"px";
+  el.style.height = box.h+"px";
+  el.style.left   = box.cx+"px";
+  el.style.top    = box.cy+"px";
+  el.style.setProperty("--laser-travel", box.h + "px");
+}
+
+function applyXrayClip(box, on){
+  if (!on || !box){
+    xray.style.opacity = 0;
+    xray.style.clipPath = "polygon(0 0,0 0,0 0)";
+    return;
+  }
+  const x1 = box.cx-box.w/2, y1 = box.cy-box.h/2;
+  const x2 = box.cx+box.w/2, y2 = box.cy+box.h/2;
+  xray.style.clipPath = `polygon(${x1}px ${y1}px,${x2}px ${y1}px,${x2}px ${y2}px,${x1}px ${y2}px)`;
+  xray.style.opacity = 0.9;
+}
+
+/* ===== Bucle ===== */
+let lastT = 0;
+function loop(){
+  if (!running) return;
+  const now = performance.now();
+  const dt = Math.min(0.1,(now-lastT)/1000||0);
+  lastT = now;
+
+  if (!state.scanning && now-state.lastDetect > 120){
+    const b = detectCard();
+    if (b){
+      state.box = smoothBox(state.box, b);
+      state.detected = true;
+    } else {
+      state.detected = false;
+    }
+    state.lastDetect = now;
+  }
+
+  if (state.box) applyBox(scanbox, state.box);
+  applyXrayClip(state.box, state.scanning);
+  scanbox.classList.toggle("on", state.detected || state.scanning);
+
+  if (state.scanning){
+    state.scanT += dt/1.6;
+    if (state.scanT >= 1){
+      state.scanT = 0;
+      state.scanning = false;
+      finishScan({ ...state.box });
+    }
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ===== Escaneo ===== */
+function beginScan(){
+  if (state.scanning || !state.box) return;
+  state.scanning = true;
+  state.scanT = 0;
+  if (navigator.vibrate) navigator.vibrate(15);
+}
+
+function finishScan(box){
+  if (!box) box = state.box;
+  if (!box) return;
+  const h = box.h, w = h*ASPECT;
+  const b = { cx: box.cx, cy: box.cy, w, h };
+  applyBox(holo, b);
+  holo.classList.add("on");
+
+  let key = forced;
+  if (!key || !IMG[key]){
+    const keys = Object.keys(IMG);
+    key = keys[Math.floor(Math.random()*keys.length)];
+  }
+  himg.src = IMG[key];
+
+  hin.classList.remove("in","out");
+  void hin.offsetWidth;
+  hin.classList.add("in");
+
+  clearTimeout(finishScan._t);
+  finishScan._t = setTimeout(() => {
+    hin.classList.remove("in");
+    hin.classList.add("out");
+    setTimeout(() => {
+      holo.classList.remove("on");
+      hin.classList.remove("out");
+    }, 600);
+  }, 3800);
+}
+
+/* ===== Gestos ===== */
+const stage = $("stage");
+let active = new Map();
+let tap = null;
+
+function pt(e){
+  const r = stage.getBoundingClientRect();
+  return { x:e.clientX-r.left, y:e.clientY-r.top };
+}
+stage.addEventListener("pointerdown", e => {
+  if (e.target.closest("#setup")) return;
+  active.set(e.pointerId, pt(e));
+  if (!stream){ startCamera(); return; }
+  if (active.size === 3){ active.clear(); tap=null; openSetup(); return; }
+  if (active.size === 1){
+    tap = { id:e.pointerId, x:pt(e).x, y:pt(e).y, t:performance.now(), moved:0 };
+  }
+});
+stage.addEventListener("pointermove", e => {
+  if (active.has(e.pointerId)) active.set(e.pointerId, pt(e));
+  if (tap && tap.id === e.pointerId){
+    const p = pt(e);
+    tap.moved = Math.max(tap.moved, Math.hypot(p.x-tap.x, p.y-tap.y));
+  }
+});
+function pointerUp(e){
+  active.delete(e.pointerId);
+  if (!tap || tap.id !== e.pointerId) return;
+  const info = tap; tap = null;
+  const dt = performance.now() - info.t;
+  const isTap = dt < 400 && info.moved < 16;
+  if (isTap && stream && !state.scanning){
+    if (state.box) beginScan();
+    else {
+      const h = Math.min(state.H*0.55, state.W/ASPECT);
+      state.box = { cx:info.x, cy:info.y, w:h*ASPECT, h };
+      beginScan();
+    }
+  }
+}
+stage.addEventListener("pointerup", pointerUp);
+stage.addEventListener("pointercancel", pointerUp);
+
+/* ===== Panel ===== */
+function openSetup(){ setup.style.display="block"; buildSetup(); }
+function closeSetup(){ setup.style.display="none"; }
+
+function buildSetup(){
+  suitsEl.innerHTML = "";
+  ["C","D","H","S"].forEach(s => {
+    const b = document.createElement("button");
+    b.textContent = SUIT_GLYPH[s];
+    b.dataset.suit = s;
+    if (forced && forced.endsWith(s)) b.classList.add("sel");
+    b.onclick = () => {
+      const r = ranksEl.querySelector(".sel")?.dataset.rank || "A";
+      setForced(r+s);
+    };
+    suitsEl.appendChild(b);
+  });
+  ranksEl.innerHTML = "";
+  RANKS.forEach(r => {
+    const b = document.createElement("button");
+    b.textContent = r;
+    b.dataset.rank = r;
+    if (forced && forced.startsWith(r)) b.classList.add("sel");
+    b.onclick = () => {
+      const s = suitsEl.querySelector(".sel")?.dataset.suit || "C";
+      setForced(r+s);
+    };
+    ranksEl.appendChild(b);
+  });
+  if (forced) setForced(forced, false);
+}
+
+function setForced(key, save=true){
+  forced = key;
+  [...ranksEl.children].forEach(b => b.classList.toggle("sel", key.startsWith(b.dataset.rank)));
+  [...suitsEl.children].forEach(b => b.classList.toggle("sel", key.endsWith(b.dataset.suit)));
+  if (IMG[key]){ simg.src = IMG[key]; simg.style.visibility="visible"; }
+  else { simg.style.visibility="hidden"; }
+  sname.textContent = key;
+  if (save) localStorage.setItem("forcedCard", key);
+}
+$("ssave").onclick  = () => { if (forced) localStorage.setItem("forcedCard", forced); closeSetup(); };
+$("sclear").onclick = () => {
+  forced = null; localStorage.removeItem("forcedCard");
+  simg.style.visibility="hidden"; sname.textContent="";
+  [...ranksEl.children].forEach(b => b.classList.remove("sel"));
+  [...suitsEl.children].forEach(b => b.classList.remove("sel"));
+};
+$("sclose").onclick = closeSetup;
+
+/* ===== Arranque ===== */
+msg.addEventListener("pointerdown", () => {
+  msg.textContent = "Abriendo cámara…";
+  startCamera();
+}, { once:true });
+
+if ("serviceWorker" in navigator){
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(()=>{});
+  });
+}
+</script>
+</body>
+</html>] + rs;
     }
   }
   const rectSum = (x,y,w,h) => {
