@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Escáner de cartas</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:dark;box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#stage{position:fixed;inset:0;background:#000;overflow:hidden}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+#xray{opacity:0;filter:invert(1) hue-rotate(185deg) contrast(1.35) brightness(1.05) saturate(.7);clip-path:polygon(0 0,0 0,0 0)}
+#fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#msg{position:absolute;left:0;right:0;top:44%;padding:0 28px;text-align:center;color:#6f7782;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;pointer-events:none}
+
+/* ---------- HOLOGRAMA ---------- */
+#holo{display:none;position:absolute;left:0;top:0;perspective:900px;pointer-events:none}
+#holo.on{display:block}
+#hin{width:100%;height:100%;opacity:0}
+#hin.in{animation:holoIn 1.1s cubic-bezier(.2,.8,.2,1) forwards}
+#hin.out{animation:holoOut .5s ease-in forwards}
+#hbob{position:relative;width:100%;height:100%;transform-style:preserve-3d;animation:bob 3.4s ease-in-out infinite}
+
+.flipwrap{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateY(180deg);
+  animation:flipCard 1.1s cubic-bezier(.2,.8,.2,1) .18s forwards}
+.flipwrap .face{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;
+  border-radius:4.8% / 3.4%;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.flipwrap .back{transform:rotateY(0deg)}
+.flipwrap .front{transform:rotateY(180deg);
+  filter:saturate(1.15) drop-shadow(0 0 12px rgba(100,215,255,.9)) drop-shadow(0 0 32px rgba(50,150,255,.6))}
+@keyframes flipCard{0%{transform:rotateY(180deg)}100%{transform:rotateY(0deg)}}
+
+.hl{position:absolute;inset:0;border-radius:4.8% / 3.4%;overflow:hidden;pointer-events:none}
+.tint{background:linear-gradient(180deg,rgba(80,200,255,.20),rgba(80,200,255,.04));mix-blend-mode:screen}
+.lines{background:repeating-linear-gradient(0deg,rgba(0,40,70,.13) 0 1px,transparent 1px 3px)}
+.edge{box-shadow:0 0 0 2px rgba(130,235,255,.9),inset 0 0 18px rgba(90,210,255,.45)}
+.sweep::before{content:"";position:absolute;top:-30%;bottom:-30%;width:40%;left:-60%;
+  background:linear-gradient(100deg,transparent,rgba(170,240,255,.45),transparent);
+  transform:skewX(-12deg);animation:sweep 2.8s ease-in-out infinite}
+
+@keyframes holoIn{0%{opacity:0;transform:scale(.9);filter:brightness(3) saturate(0)}
+  12%{opacity:.9}20%{opacity:.25}32%{opacity:1}44%{opacity:.5}60%{opacity:1;transform:scale(1.03);filter:brightness(1.5)}
+  100%{opacity:1;transform:scale(1);filter:none}}
+@keyframes holoOut{to{opacity:0;transform:scale(1.06);filter:brightness(2)}}
+@keyframes bob{0%,100%{transform:translateY(0) rotateX(0) rotateY(0)}50%{transform:translateY(-2.5%) rotateX(5deg) rotateY(-6deg)}}
+@keyframes sweep{0%{left:-60%}60%,100%{left:130%}}
+
+/* ---------- PANEL DE CARTA FORZADA ---------- */
+#setup{display:none;position:absolute;inset:0;z-index:10;background:#0b0b0d;color:#eceff4;overflow:auto;
+  font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#setup .box{padding:calc(env(safe-area-inset-top,0px) + 14px) 16px calc(env(safe-area-inset-bottom,0px) + 14px);
+  max-width:520px;margin:0 auto}
+#setup h2{margin:0 0 8px;font-size:20px}
+#sprev{display:flex;align-items:center;gap:14px;min-height:96px}
+#simg{width:68px;height:95px;object-fit:fill;border-radius:5px;visibility:hidden}
+#sname{font-size:17px;color:#cfd6de}
+#setup .grid{display:grid;gap:6px;margin:10px 0}
+#setup .grid.r{grid-template-columns:repeat(7,1fr)}
+#setup .grid.s{grid-template-columns:repeat(4,1fr)}
+#setup button{min-height:48px;border:1px solid #3a3f4a;border-radius:10px;background:#1b1e25;color:#eceff4;
+  font:600 18px system-ui,sans-serif}
+#setup .grid.s button{font-size:26px}
+#setup button.sel{background:#2d5bd6;border-color:#8aa4ff}
+#setup .row{display:flex;gap:8px;margin-top:12px}
+#setup .row button{flex:1}
+#setup p{color:#9aa3b2;font-size:14px;margin:12px 0 0}
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="cam" playsinline muted autoplay></video>
+  <video id="xray" playsinline muted autoplay></video>
+  <canvas id="fx"></canvas>
+
+  <div id="holo"><div id="hin"><div id="hbob">
+    <div class="flipwrap">
+      <img class="face back"  id="hback" alt="" draggable="false">
+      <img class="face front" id="himg"  alt="" draggable="false">
+    </div>
+    <div class="hl tint"></div><div class="hl lines"></div><div class="hl sweep"></div><div class="hl edge"></div>
+  </div></div></div>
+
+  <div id="msg">Toca para iniciar el escáner</div>
+
+  <div id="setup"><div class="box">
+    <h2>Carta que se revelará</h2>
+    <div id="sprev"><img id="simg" alt=""><div id="sname"></div></div>
+    <div class="grid r" id="ranks"></div>
+    <div class="grid s" id="suits"></div>
+    <div class="row"><button id="ssave">Guardar</button><button id="sclear">Quitar</button><button id="sclose">Cerrar</button></div>
+    <p>Toca sobre la carta: escaneo. Tres dedos: este panel. La carta elegida aquí será la que se revele al escanear.</p>
+  </div></div>
+</div>
+
+<script>
+/* =========================================================
+   CARTAS: mapa de rutas (archivos en cartas/)
+   ========================================================= */
+const IMG = {
+  AC:"cartas/AC.jpg", AD:"cartas/AD.jpg", AH:"cartas/AH.jpg", AS:"cartas/AS.jpg",
+  "2C":"cartas/2C.jpg","2D":"cartas/2D.jpg","2H":"cartas/2H.jpg","2S":"cartas/2S.jpg",
+  "3C":"cartas/3C.jpg","3D":"cartas/3D.jpg","3H":"cartas/3H.jpg","3S":"cartas/3S.jpg",
+  "4C":"cartas/4C.jpg","4D":"cartas/4D.jpg","4H":"cartas/4H.jpg","4S":"cartas/4S.jpg",
+  "5C":"cartas/5C.jpg","5D":"cartas/5D.jpg","5H":"cartas/5H.jpg","5S":"cartas/5S.jpg",
+  "6C":"cartas/6C.jpg","6D":"cartas/6D.jpg","6H":"cartas/6H.jpg","6S":"cartas/6S.jpg",
+  "7C":"cartas/7C.jpg","7D":"cartas/7D.jpg","7H":"cartas/7H.jpg","7S":"cartas/7S.jpg",
+  "8C":"cartas/8C.jpg","8D":"cartas/8D.jpg","8H":"cartas/8H.jpg","8S":"cartas/8S.jpg",
+  "9C":"cartas/9C.jpg","9D":"cartas/9D.jpg","9H":"cartas/9H.jpg","9S":"cartas/9S.jpg",
+  TC:"cartas/TC.jpg", TD:"cartas/TD.jpg", TH:"cartas/TH.jpg", TS:"cartas/TS.jpg",
+  JC:"cartas/JC.jpg", JD:"cartas/JD.jpg", JH:"cartas/JH.jpg", JS:"cartas/JS.jpg",
+  QC:"cartas/QC.jpg", QD:"cartas/QD.jpg", QH:"cartas/QH.jpg", QS:"cartas/QS.jpg",
+  KC:"cartas/KC.jpg", KD:"cartas/KD.jpg", KH:"cartas/KH.jpg", KS:"cartas/KS.jpg",
+  JOKER:"cartas/JOKER.jpg"
+};
+const BACK = "cartas/back_blue.jpg";
+
+const RANKS = ["A","2","3","4","5","6","7","8","9","T","J","Q","K"];
+const SUIT_GLYPH = {C:"♣",D:"♦",H:"♥",S:"♠"};
+
+const $ = id => document.getElementById(id);
+const cam = $("cam"), xray = $("xray"), fx = $("fx"), msg = $("msg");
+const holo = $("holo"), hin = $("hin"), himg = $("himg"), hback = $("hback");
+const setup = $("setup"), ranksEl = $("ranks"), suitsEl = $("suits");
+const simg = $("simg"), sname = $("sname");
+
+const ctx = fx.getContext("2d", { alpha:true });
+const state = { W:0, H:0, box:null, scanning:false, scanT:0, lastDetect:0 };
+let stream = null;
+let running = false;
+
+/* ---------- Carta forzada (persistente) ---------- */
+let forced = localStorage.getItem("forcedCard") || null;
+if (forced && !IMG[forced]) forced = null;
+
+/* ---------- Ajuste de canvas ---------- */
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const r = fx.getBoundingClientRect();
+  fx.width  = Math.round(r.width  * dpr);
+  fx.height = Math.round(r.height * dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  state.W = r.width; state.H = r.height;
+}
+window.addEventListener("resize", resize);
+
+/* ---------- Cámara ---------- */
+async function startCamera() {
+  if (stream) return;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode:{ ideal:"environment" }, width:{ ideal:1280 }, height:{ ideal:720 } },
+      audio: false
+    });
+    cam.srcObject = stream;
+    xray.srcObject = stream;
+    await cam.play().catch(()=>{});
+    await xray.play().catch(()=>{});
+    msg.style.display = "none";
+    running = true;
+    requestAnimationFrame(loop);
+  } catch (err) {
+    msg.textContent = "No se pudo abrir la cámara. Concede permiso e inténtalo de nuevo.";
+    msg.style.display = "block";
+    console.error(err);
+  }
+}
+
+/* ---------- Detección de carta ---------- */
+const det  = document.createElement("canvas");
+const dctx = det.getContext("2d", { willReadFrequently:true });
+const DW = 160, DH = 90;
+
+function detectCard() {
+  if (cam.readyState < 2) return null;
+  det.width = DW; det.height = DH;
+  dctx.drawImage(cam, 0, 0, DW, DH);
+  const img = dctx.getImageData(0,0,DW,DH).data;
+
+  const lum = new Float32Array(DW*DH);
+  let sum = 0;
+  for (let i=0,p=0; i<img.length; i+=4,p++) {
+    const l = img[i]*0.299 + img[i+1]*0.587 + img[i+2]*0.114;
+    lum[p] = l; sum += l;
+  }
+  const thr = sum / (DW*DH);
+  const bins = new Uint8Array(DW*DH);
+  for (let p=0; p<lum.length; p++) bins[p] = lum[p] > thr ? 1 : 0;
+
+  let edgeOn = 0, edgeTotal = 0;
+  for (let x=0; x<DW; x++){ edgeTotal+=2; edgeOn += bins[x] + bins[(DH-1)*DW+x]; }
+  for (let y=1; y<DH-1; y++){ edgeTotal+=2; edgeOn += bins[y*DW] + bins[y*DW+DW-1]; }
+  const fg = (edgeOn / edgeTotal) > 0.5 ? 0 : 1;
+
+  let minX=DW, minY=DH, maxX=-1, maxY=-1, count=0;
+  for (let y=0; y<DH; y++) for (let x=0; x<DW; x++) {
+    if (bins[y*DW+x] === fg) {
+      count++;
+      if (x<minX) minX=x; if (x>maxX) maxX=x;
+      if (y<minY) minY=y; if (y>maxY) maxY=y;
+    }
+  }
+  const w = maxX-minX+1, h = maxY-minY+1;
+  const areaRatio = count / (DW*DH);
+  const aspect = w / h;
+  if (maxX < 0 || areaRatio < 0.05 || areaRatio > 0.92) return null;
+  if (aspect < 0.35 || aspect > 1.6) return null;
+
+  const vw = cam.videoWidth || 1280, vh = cam.videoHeight || 720;
+  const sw = state.W, sh = state.H;
+  const scale = Math.max(sw/vw, sh/vh);
+  const dispW = vw*scale, dispH = vh*scale;
+  const offX = (sw - dispW)/2, offY = (sh - dispH)/2;
+
+  return {
+    x: offX + (minX/DW) * dispW,
+    y: offY + (minY/DH) * dispH,
+    w: (w/DW) * dispW,
+    h: (h/DH) * dispH
+  };
+}
+
+function smoothBox(prev, next, k=0.35) {
+  if (!prev) return next;
+  return {
+    x: prev.x + (next.x-prev.x)*k,
+    y: prev.y + (next.y-prev.y)*k,
+    w: prev.w + (next.w-prev.w)*k,
+    h: prev.h + (next.h-prev.h)*k
+  };
+}
+
+/* ---------- Dibujo del marco ---------- */
+function roundRect(c,x,y,w,h,r) {
+  c.beginPath();
+  c.moveTo(x+r,y);
+  c.arcTo(x+w,y,x+w,y+h,r);
+  c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r);
+  c.arcTo(x,y,x+w,y,r);
+  c.closePath();
+}
+
+function drawFrame(box, progress) {
+  ctx.clearRect(0,0,state.W,state.H);
+  if (!box) return;
+  const {x,y,w,h} = box;
+  const r = Math.min(14, w*0.06);
+
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(130,235,255,.85)";
+  roundRect(ctx,x,y,w,h,r); ctx.stroke();
+
+  ctx.lineWidth = 4;
+  const c = Math.min(22, w*0.12, h*0.12);
+  ctx.beginPath();
+  ctx.moveTo(x,y+c); ctx.lineTo(x,y+r); ctx.quadraticCurveTo(x,y,x+r,y); ctx.lineTo(x+c,y);
+  ctx.moveTo(x+w-c,y); ctx.lineTo(x+w-r,y); ctx.quadraticCurveTo(x+w,y,x+w,y+r); ctx.lineTo(x+w,y+c);
+  ctx.moveTo(x+w,y+h-c); ctx.lineTo(x+w,y+h-r); ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h); ctx.lineTo(x+w-c,y+h);
+  ctx.moveTo(x+c,y+h); ctx.lineTo(x+r,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-r); ctx.lineTo(x,y+h-c);
+  ctx.stroke();
+
+  if (progress > 0) {
+    const yy = y + h * (progress % 1);
+    const g = ctx.createLinearGradient(x, yy-14, x, yy+14);
+    g.addColorStop(0,"rgba(130,235,255,0)");
+    g.addColorStop(.5,"rgba(130,235,255,.55)");
+    g.addColorStop(1,"rgba(130,235,255,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(x, yy-14, w, 28);
+
+    if (progress < 1) {
+      ctx.fillStyle = "rgba(200,245,255,.9)";
+      ctx.font = "600 13px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Escaneando…", x + w/2, y - 10);
+    }
+  }
+}
+
+/* ---------- Bucle ---------- */
+let lastT = 0;
+function loop() {
+  if (!running) return;
+  const now = performance.now();
+  const dt = Math.min(0.1, (now - lastT) / 1000 || 0);
+  lastT = now;
+
+  if (!state.scanning && now - state.lastDetect > 150) {
+    const b = detectCard();
+    if (b) state.box = smoothBox(state.box, b);
+    state.lastDetect = now;
+  }
+
+  if (state.scanning) {
+    state.scanT += dt / 1.6;
+    if (state.scanT >= 1) {
+      state.scanT = 0;
+      state.scanning = false;
+      finishScan(state.box);
+    }
+  }
+
+  if (state.box && state.scanning) {
+    const {x,y,w,h} = state.box;
+    xray.style.clipPath = `polygon(${x}px ${y}px, ${x+w}px ${y}px, ${x+w}px ${y+h}px, ${x}px ${y+h}px)`;
+    xray.style.opacity = 0.9;
+  } else {
+    xray.style.opacity = 0;
+    xray.style.clipPath = "polygon(0 0,0 0,0 0)";
+  }
+
+  drawFrame(state.box, state.scanning ? state.scanT : 0);
+  requestAnimationFrame(loop);
+}
+
+/* ---------- Escaneo ---------- */
+function beginScan(box) {
+  if (state.scanning || !box) return;
+  state.scanning = true;
+  state.scanT = 0;
+  if (navigator.vibrate) navigator.vibrate(15);
+}
+
+function finishScan(box) {
+  if (!box) box = { x: state.W*0.3, y: state.H*0.25, w: state.W*0.4, h: state.H*0.5 };
+  const {x,y,w,h} = box;
+  holo.style.left   = x + "px";
+  holo.style.top    = y + "px";
+  holo.style.width  = w + "px";
+  holo.style.height = h + "px";
+  holo.classList.add("on");
+
+  let key = forced;
+  if (!key || !IMG[key]) {
+    const keys = Object.keys(IMG);
+    key = keys[Math.floor(Math.random()*keys.length)];
+  }
+  himg.src  = IMG[key];
+  hback.src = BACK;
+
+  hin.classList.remove("in","out");
+  void hin.offsetWidth;
+  hin.classList.add("in");
+
+  clearTimeout(finishScan._t);
+  finishScan._t = setTimeout(() => {
+    hin.classList.remove("in");
+    hin.classList.add("out");
+    setTimeout(() => {
+      holo.classList.remove("on");
+      hin.classList.remove("out");
+    }, 520);
+  }, 3800);
+}
+
+/* ---------- Gestos ---------- */
+const stage = $("stage");
+const active = new Map();
+let touchStart = null;
+
+function pt(e) {
+  const r = stage.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+stage.addEventListener("pointerdown", e => {
+  if (e.target.closest("#setup")) return;
+  active.set(e.pointerId, pt(e));
+
+  if (!stream) { startCamera(); return; }
+
+  if (active.size === 3) {
+    active.clear();
+    openSetup();
+    return;
+  }
+
+  if (active.size === 1) {
+    touchStart = { x: pt(e).x, y: pt(e).y, t: performance.now(), moved: 0 };
+  }
+});
+
+stage.addEventListener("pointermove", e => {
+  if (!active.has(e.pointerId)) return;
+  active.set(e.pointerId, pt(e));
+  if (active.size === 1 && touchStart) {
+    const p = pt(e);
+    touchStart.moved = Math.max(touchStart.moved,
+      Math.hypot(p.x - touchStart.x, p.y - touchStart.y));
+  }
+});
+
+function pointerUp(e) {
+  if (!active.has(e.pointerId)) return;
+  active.delete(e.pointerId);
+
+  if (active.size === 0 && touchStart) {
+    const dt = performance.now() - touchStart.t;
+    const isTap = dt < 350 && touchStart.moved < 14;
+    touchStart = null;
+    if (isTap && !state.scanning) {
+      if (state.box) beginScan({ ...state.box });
+      else {
+        const p = pt(e);
+        beginScan({ x: p.x-70, y: p.y-100, w:140, h:200 });
+      }
+    }
+  }
+}
+stage.addEventListener("pointerup", pointerUp);
+stage.addEventListener("pointercancel", pointerUp);
+
+/* ---------- Panel ---------- */
+function openSetup() { setup.style.display = "block"; buildSetup(); }
+function closeSetup(){ setup.style.display = "none"; }
+
+function buildSetup() {
+  suitsEl.innerHTML = "";
+  ["C","D","H","S"].forEach(s => {
+    const b = document.createElement("button");
+    b.textContent = SUIT_GLYPH[s];
+    b.dataset.suit = s;
+    if (forced && forced.endsWith(s)) b.classList.add("sel");
+    b.onclick = () => {
+      const r = ranksEl.querySelector(".sel")?.dataset.rank || "A";
+      setForced(r + s);
+    };
+    suitsEl.appendChild(b);
+  });
+
+  ranksEl.innerHTML = "";
+  RANKS.forEach(r => {
+    const b = document.createElement("button");
+    b.textContent = r;
+    b.dataset.rank = r;
+    if (forced && forced.startsWith(r)) b.classList.add("sel");
+    b.onclick = () => {
+      const s = suitsEl.querySelector(".sel")?.dataset.suit || "C";
+      setForced(r + s);
+    };
+    ranksEl.appendChild(b);
+  });
+
+  if (forced) setForced(forced, false);
+}
+
+function setForced(key, save=true) {
+  forced = key;
+  [...ranksEl.children].forEach(b => b.classList.toggle("sel", key.startsWith(b.dataset.rank)));
+  [...suitsEl.children].forEach(b => b.classList.toggle("sel", key.endsWith(b.dataset.suit)));
+  if (IMG[key]) { simg.src = IMG[key]; simg.style.visibility = "visible"; }
+  else          { simg.style.visibility = "hidden"; }
+  sname.textContent = key;
+  if (save) localStorage.setItem("forcedCard", key);
+}
+
+$("ssave").onclick  = () => { if (forced) localStorage.setItem("forcedCard", forced); closeSetup(); };
+$("sclear").onclick = () => {
+  forced = null; localStorage.removeItem("forcedCard");
+  simg.style.visibility = "hidden"; sname.textContent = "";
+  [...ranksEl.children].forEach(b => b.classList.remove("sel"));
+  [...suitsEl.children].forEach(b => b.classList.remove("sel"));
+};
+$("sclose").onclick = closeSetup;
+
+/* ---------- Arranque ---------- */
+resize();
+msg.addEventListener("pointerdown", () => {
+  msg.textContent = "Abriendo cámara…";
+  startCamera();
+}, { once:true });
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(()=>{});
+  });
+}
+</script>
+</body>
+</html>
