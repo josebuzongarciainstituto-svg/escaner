@@ -16,61 +16,148 @@
 html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 #stage{position:fixed;inset:0;background:#000;overflow:hidden}
 video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
-#xray{opacity:0;filter:invert(1) hue-rotate(185deg) contrast(1.35) brightness(1.05) saturate(.7);clip-path:polygon(0 0,0 0,0 0)}
+#xray{opacity:0;filter:invert(1) hue-rotate(185deg) contrast(1.35) brightness(1.05) saturate(.7);clip-path:polygon(0 0,0 0,0 0);transition:opacity .15s}
 #fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#msg{position:absolute;left:0;right:0;top:44%;padding:0 28px;text-align:center;color:#6f7782;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;pointer-events:none}
+#msg{position:absolute;left:0;right:0;top:44%;padding:0 28px;text-align:center;color:#6f7782;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;pointer-events:none;z-index:3}
 
-/* ---------- HOLOGRAMA ---------- */
-#holo{display:none;position:absolute;left:0;top:0;perspective:900px;pointer-events:none}
-#holo.on{display:block}
-#hin{width:100%;height:100%;opacity:0}
-#hin.in{animation:holoIn 1.1s cubic-bezier(.2,.8,.2,1) forwards}
-#hin.out{animation:holoOut .5s ease-in forwards}
-#hbob{position:relative;width:100%;height:100%;transform-style:preserve-3d;animation:bob 3.4s ease-in-out infinite}
+/* ===== MARCO DE ESCANEO (CSS puro, aspect ratio fijo) ===== */
+#scanbox{
+  position:absolute; left:0; top:0;
+  aspect-ratio: 5 / 7;               /* proporción de carta */
+  transform: translate(-50%,-50%);
+  pointer-events:none;
+  opacity:0; transition:opacity .15s;
+  border: 2px solid rgba(130,235,255,.9);
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px rgba(130,235,255,.25), 0 0 22px rgba(50,150,255,.25) inset;
+  overflow:hidden;
+  z-index:2;
+}
+#scanbox.on{ opacity:1 }
+#scanbox .corner{
+  position:absolute; width:26px; height:26px;
+  border: 4px solid #82ebff; border-radius:2px;
+}
+#scanbox .corner.tl{ top:-2px; left:-2px; border-right:none; border-bottom:none; }
+#scanbox .corner.tr{ top:-2px; right:-2px; border-left:none; border-bottom:none; }
+#scanbox .corner.bl{ bottom:-2px; left:-2px; border-right:none; border-top:none; }
+#scanbox .corner.br{ bottom:-2px; right:-2px; border-left:none; border-top:none; }
+#scanbox .laser{
+  position:absolute; left:0; right:0; height:64px;
+  background: linear-gradient(180deg,
+    rgba(130,235,255,0) 0%,
+    rgba(130,235,255,.55) 45%,
+    rgba(255,255,255,.95) 50%,
+    rgba(130,235,255,.55) 55%,
+    rgba(130,235,255,0) 100%);
+  filter: drop-shadow(0 0 10px rgba(130,235,255,.9));
+  top:-64px;
+  animation: laserSweep 1.4s cubic-bezier(.45,.05,.55,.95) infinite alternate;
+}
+#scanbox .laser::after{
+  content:""; position:absolute; left:0; right:0; bottom:50%; height:2px;
+  background:#eaffff; box-shadow:0 0 12px #82ebff, 0 0 26px #82ebff;
+}
+@keyframes laserSweep{
+  from{ top:-64px }
+  to  { top:100% }
+}
 
-.flipwrap{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateY(180deg);
-  animation:flipCard 1.1s cubic-bezier(.2,.8,.2,1) .18s forwards}
-.flipwrap .face{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;
-  border-radius:4.8% / 3.4%;backface-visibility:hidden;-webkit-backface-visibility:hidden}
-.flipwrap .back{transform:rotateY(0deg)}
-.flipwrap .front{transform:rotateY(180deg);
-  filter:saturate(1.15) drop-shadow(0 0 12px rgba(100,215,255,.9)) drop-shadow(0 0 32px rgba(50,150,255,.6))}
-@keyframes flipCard{0%{transform:rotateY(180deg)}100%{transform:rotateY(0deg)}}
+/* ===== HOLOGRAMA ===== */
+#holo{
+  display:none; position:absolute; left:0; top:0;
+  aspect-ratio: 5 / 7;
+  transform: translate(-50%,-50%);
+  perspective: 1200px;
+  pointer-events:none;
+  z-index:4;
+}
+#holo.on{ display:block }
+#hin{ width:100%; height:100%; opacity:0; }
+#hin.in{ animation: holoIn .9s cubic-bezier(.2,.8,.2,1) forwards }
+#hin.out{ animation: holoOut .5s ease-in forwards }
 
-.hl{position:absolute;inset:0;border-radius:4.8% / 3.4%;overflow:hidden;pointer-events:none}
-.tint{background:linear-gradient(180deg,rgba(80,200,255,.20),rgba(80,200,255,.04));mix-blend-mode:screen}
-.lines{background:repeating-linear-gradient(0deg,rgba(0,40,70,.13) 0 1px,transparent 1px 3px)}
-.edge{box-shadow:0 0 0 2px rgba(130,235,255,.9),inset 0 0 18px rgba(90,210,255,.45)}
-.sweep::before{content:"";position:absolute;top:-30%;bottom:-30%;width:40%;left:-60%;
-  background:linear-gradient(100deg,transparent,rgba(170,240,255,.45),transparent);
-  transform:skewX(-12deg);animation:sweep 2.8s ease-in-out infinite}
+#hbob{
+  position:relative; width:100%; height:100%;
+  transform-style:preserve-3d;
+  animation: bob 3.6s ease-in-out infinite;
+  animation-delay: .9s;
+}
+.flipwrap{
+  position:absolute; inset:0;
+  transform-style:preserve-3d;
+  animation: flipCard 1.1s cubic-bezier(.25,.85,.25,1) .35s forwards;
+  /* Empieza mostrando el reverso (0°) y gira a 180° que es el frente */
+  transform: rotateY(0deg);
+}
+.flipwrap .face{
+  position:absolute; inset:0; width:100%; height:100%;
+  object-fit:cover; border-radius:5% / 3.5%;
+  backface-visibility:hidden; -webkit-backface-visibility:hidden;
+  user-select:none;
+}
+.flipwrap .back{ transform: rotateY(0deg); }
+.flipwrap .front{ transform: rotateY(180deg);
+  filter: saturate(1.15)
+          drop-shadow(0 0 10px rgba(100,215,255,.9))
+          drop-shadow(0 0 30px rgba(50,150,255,.55));
+}
+@keyframes flipCard{
+  0%  { transform: rotateY(0deg) }
+  100%{ transform: rotateY(180deg) }
+}
 
-@keyframes holoIn{0%{opacity:0;transform:scale(.9);filter:brightness(3) saturate(0)}
-  12%{opacity:.9}20%{opacity:.25}32%{opacity:1}44%{opacity:.5}60%{opacity:1;transform:scale(1.03);filter:brightness(1.5)}
-  100%{opacity:1;transform:scale(1);filter:none}}
-@keyframes holoOut{to{opacity:0;transform:scale(1.06);filter:brightness(2)}}
-@keyframes bob{0%,100%{transform:translateY(0) rotateX(0) rotateY(0)}50%{transform:translateY(-2.5%) rotateX(5deg) rotateY(-6deg)}}
-@keyframes sweep{0%{left:-60%}60%,100%{left:130%}}
+.hl{position:absolute; inset:0; border-radius:5% / 3.5%; overflow:hidden; pointer-events:none}
+.tint{ background: linear-gradient(180deg, rgba(80,200,255,.20), rgba(80,200,255,.04)); mix-blend-mode:screen }
+.lines{ background: repeating-linear-gradient(0deg, rgba(0,40,70,.13) 0 1px, transparent 1px 3px) }
+.edge{ box-shadow: 0 0 0 2px rgba(130,235,255,.9), inset 0 0 18px rgba(90,210,255,.45) }
+.sweep::before{
+  content:""; position:absolute; top:-30%; bottom:-30%; width:40%; left:-60%;
+  background: linear-gradient(100deg, transparent, rgba(170,240,255,.45), transparent);
+  transform: skewX(-12deg);
+  animation: sweep 2.8s ease-in-out infinite;
+  animation-delay: 1.3s;
+}
 
-/* ---------- PANEL DE CARTA FORZADA ---------- */
-#setup{display:none;position:absolute;inset:0;z-index:10;background:#0b0b0d;color:#eceff4;overflow:auto;
-  font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-#setup .box{padding:calc(env(safe-area-inset-top,0px) + 14px) 16px calc(env(safe-area-inset-bottom,0px) + 14px);
-  max-width:520px;margin:0 auto}
-#setup h2{margin:0 0 8px;font-size:20px}
-#sprev{display:flex;align-items:center;gap:14px;min-height:96px}
-#simg{width:68px;height:95px;object-fit:fill;border-radius:5px;visibility:hidden}
-#sname{font-size:17px;color:#cfd6de}
-#setup .grid{display:grid;gap:6px;margin:10px 0}
-#setup .grid.r{grid-template-columns:repeat(7,1fr)}
-#setup .grid.s{grid-template-columns:repeat(4,1fr)}
-#setup button{min-height:48px;border:1px solid #3a3f4a;border-radius:10px;background:#1b1e25;color:#eceff4;
-  font:600 18px system-ui,sans-serif}
-#setup .grid.s button{font-size:26px}
-#setup button.sel{background:#2d5bd6;border-color:#8aa4ff}
-#setup .row{display:flex;gap:8px;margin-top:12px}
-#setup .row button{flex:1}
-#setup p{color:#9aa3b2;font-size:14px;margin:12px 0 0}
+@keyframes holoIn{
+  0%{opacity:0; transform:scale(.92); filter:brightness(2.5) saturate(0)}
+  15%{opacity:.9} 25%{opacity:.3} 38%{opacity:1} 48%{opacity:.6}
+  65%{opacity:1; transform:scale(1.03); filter:brightness(1.4)}
+  100%{opacity:1; transform:scale(1); filter:none}
+}
+@keyframes holoOut{ to{opacity:0; transform:scale(1.05); filter:brightness(2)} }
+@keyframes bob{
+  0%,100%{ transform: translateY(0) rotateX(0) rotateY(0) }
+  50%    { transform: translateY(-2%) rotateX(4deg) rotateY(-5deg) }
+}
+@keyframes sweep{ 0%{left:-60%} 60%,100%{left:130%} }
+
+/* ===== PANEL ===== */
+#setup{
+  display:none; position:absolute; inset:0; z-index:10;
+  background:#0b0b0d; color:#eceff4; overflow:auto;
+  font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+#setup .box{
+  padding: calc(env(safe-area-inset-top,0px) + 14px) 16px calc(env(safe-area-inset-bottom,0px) + 14px);
+  max-width:520px; margin:0 auto;
+}
+#setup h2{ margin:0 0 8px; font-size:20px }
+#sprev{ display:flex; align-items:center; gap:14px; min-height:96px }
+#simg{ width:68px; height:95px; object-fit:cover; border-radius:5px; visibility:hidden }
+#sname{ font-size:17px; color:#cfd6de }
+#setup .grid{ display:grid; gap:6px; margin:10px 0 }
+#setup .grid.r{ grid-template-columns:repeat(7,1fr) }
+#setup .grid.s{ grid-template-columns:repeat(4,1fr) }
+#setup button{
+  min-height:48px; border:1px solid #3a3f4a; border-radius:10px;
+  background:#1b1e25; color:#eceff4; font:600 18px system-ui,sans-serif;
+}
+#setup .grid.s button{ font-size:26px }
+#setup button.sel{ background:#2d5bd6; border-color:#8aa4ff }
+#setup .row{ display:flex; gap:8px; margin-top:12px }
+#setup .row button{ flex:1 }
+#setup p{ color:#9aa3b2; font-size:14px; margin:12px 0 0 }
 </style>
 </head>
 <body>
@@ -79,6 +166,14 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;backgrou
   <video id="xray" playsinline muted autoplay></video>
   <canvas id="fx"></canvas>
 
+  <!-- Marco de escaneo con láser (CSS puro) -->
+  <div id="scanbox">
+    <div class="corner tl"></div><div class="corner tr"></div>
+    <div class="corner bl"></div><div class="corner br"></div>
+    <div class="laser"></div>
+  </div>
+
+  <!-- Holograma -->
   <div id="holo"><div id="hin"><div id="hbob">
     <div class="flipwrap">
       <img class="face back"  id="hback" alt="" draggable="false">
@@ -100,9 +195,7 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;backgrou
 </div>
 
 <script>
-/* =========================================================
-   CARTAS: mapa de rutas (archivos en cartas/)
-   ========================================================= */
+/* ===== Cartas (rutas) ===== */
 const IMG = {
   AC:"cartas/AC.jpg", AD:"cartas/AD.jpg", AH:"cartas/AH.jpg", AS:"cartas/AS.jpg",
   "2C":"cartas/2C.jpg","2D":"cartas/2D.jpg","2H":"cartas/2H.jpg","2S":"cartas/2S.jpg",
@@ -127,36 +220,50 @@ const SUIT_GLYPH = {C:"♣",D:"♦",H:"♥",S:"♠"};
 const $ = id => document.getElementById(id);
 const cam = $("cam"), xray = $("xray"), fx = $("fx"), msg = $("msg");
 const holo = $("holo"), hin = $("hin"), himg = $("himg"), hback = $("hback");
+const scanbox = $("scanbox");
 const setup = $("setup"), ranksEl = $("ranks"), suitsEl = $("suits");
 const simg = $("simg"), sname = $("sname");
 
 const ctx = fx.getContext("2d", { alpha:true });
-const state = { W:0, H:0, box:null, scanning:false, scanT:0, lastDetect:0 };
+const state = {
+  W:0, H:0,
+  box:null,          // {cx,cy,w,h} en coords CSS
+  scanning:false,
+  lastDetect:0,
+  locked:false,
+  lockedBox:null,
+};
 let stream = null;
 let running = false;
 
-/* ---------- Carta forzada (persistente) ---------- */
 let forced = localStorage.getItem("forcedCard") || null;
 if (forced && !IMG[forced]) forced = null;
 
-/* ---------- Ajuste de canvas ---------- */
-function resize() {
+/* ===== Tamaño de canvas ===== */
+function resize(){
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const r = fx.getBoundingClientRect();
   fx.width  = Math.round(r.width  * dpr);
   fx.height = Math.round(r.height * dpr);
   ctx.setTransform(dpr,0,0,dpr,0,0);
   state.W = r.width; state.H = r.height;
+  if (!state.box) {
+    // Caja inicial: centrada, tamaño basado en ancho de pantalla
+    const h = Math.min(state.H * 0.55, state.W * 0.90);
+    const w = h * 5 / 7;
+    state.box = { cx: state.W/2, cy: state.H/2, w, h };
+  }
 }
 window.addEventListener("resize", resize);
+resize();
 
-/* ---------- Cámara ---------- */
-async function startCamera() {
+/* ===== Cámara ===== */
+async function startCamera(){
   if (stream) return;
-  try {
+  try{
     stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode:{ ideal:"environment" }, width:{ ideal:1280 }, height:{ ideal:720 } },
-      audio: false
+      audio:false
     });
     cam.srcObject = stream;
     xray.srcObject = stream;
@@ -165,44 +272,308 @@ async function startCamera() {
     msg.style.display = "none";
     running = true;
     requestAnimationFrame(loop);
-  } catch (err) {
+  }catch(err){
     msg.textContent = "No se pudo abrir la cámara. Concede permiso e inténtalo de nuevo.";
     msg.style.display = "block";
     console.error(err);
   }
 }
 
-/* ---------- Detección de carta ---------- */
+/* ===== Detección de carta (más robusta, siempre proporción 5:7) ===== */
 const det  = document.createElement("canvas");
 const dctx = det.getContext("2d", { willReadFrequently:true });
-const DW = 160, DH = 90;
+const DW = 96, DH = 96;
 
-function detectCard() {
+function detectCard(){
   if (cam.readyState < 2) return null;
   det.width = DW; det.height = DH;
   dctx.drawImage(cam, 0, 0, DW, DH);
   const img = dctx.getImageData(0,0,DW,DH).data;
 
+  // Mapa de "contraste local" en luminancia
   const lum = new Float32Array(DW*DH);
   let sum = 0;
-  for (let i=0,p=0; i<img.length; i+=4,p++) {
+  for (let i=0,p=0; i<img.length; i+=4,p++){
     const l = img[i]*0.299 + img[i+1]*0.587 + img[i+2]*0.114;
     lum[p] = l; sum += l;
   }
-  const thr = sum / (DW*DH);
-  const bins = new Uint8Array(DW*DH);
-  for (let p=0; p<lum.length; p++) bins[p] = lum[p] > thr ? 1 : 0;
+  const mean = sum / (DW*DH);
 
-  let edgeOn = 0, edgeTotal = 0;
-  for (let x=0; x<DW; x++){ edgeTotal+=2; edgeOn += bins[x] + bins[(DH-1)*DW+x]; }
-  for (let y=1; y<DH-1; y++){ edgeTotal+=2; edgeOn += bins[y*DW] + bins[y*DW+DW-1]; }
-  const fg = (edgeOn / edgeTotal) > 0.5 ? 0 : 1;
+  // Score = |lum - mean| (más alto cuanto más contrasta con el fondo)
+  // Buscamos la región con mayor suma de score dentro de un rectángulo 5:7.
+  // Recorremos centros candidatos en una rejilla y puntuamos un rectángulo de tamaño fijo.
+  const ratio = 5/7;
+  // Tamaño de la ventana de búsqueda: 55% de la altura del frame, como mucho
+  const winH = Math.round(DH * 0.70);
+  const winW = Math.round(winH * ratio);
+  if (winW > DW || winH > DH) return null;
 
-  let minX=DW, minY=DH, maxX=-1, maxY=-1, count=0;
-  for (let y=0; y<DH; y++) for (let x=0; x<DW; x++) {
-    if (bins[y*DW+x] === fg) {
-      count++;
-      if (x<minX) minX=x; if (x>maxX) maxX=x;
+  // Integral image del score
+  const score = new Float32Array(DW*DH);
+  for (let p=0; p<score.length; p++) score[p] = Math.abs(lum[p]-mean);
+
+  const integral = new Float32Array((DW+1)*(DH+1));
+  for (let y=0; y<DH; y++){
+    let rowSum = 0;
+    for (let x=0; x<DW; x++){
+      rowSum += score[y*DW+x];
+      integral[(y+1)*(DW+1)+(x+1)] = integral[y*(DW+1)+(x+1)] + rowSum;
+    }
+  }
+  function rectSum(x,y,w,h){
+    const x2=x+w, y2=y+h;
+    return integral[y2*(DW+1)+x2] - integral[y*(DW+1)+x2]
+         - integral[y2*(DW+1)+x] + integral[y*(DW+1)+x];
+  }
+
+  let best = { s:-1, x:0, y:0 };
+  const step = 2;
+  for (let y=0; y+winH<=DH; y+=step){
+    for (let x=0; x+winW<=DW; x+=step){
+      const s = rectSum(x,y,winW,winH);
+      if (s > best.s) best = { s, x, y };
+    }
+  }
+  if (best.s < 0) return null;
+
+  // Normaliza a coords CSS del stage (mapeo cover)
+  const vw = cam.videoWidth || 1280, vh = cam.videoHeight || 720;
+  const sw = state.W, sh = state.H;
+  const scale = Math.max(sw/vw, sh/vh);
+  const dispW = vw*scale, dispH = vh*scale;
+  const offX = (sw - dispW)/2, offY = (sh - dispH)/2;
+
+  const cx = offX + (best.x + winW/2)/DW * dispW;
+  const cy = offY + (best.y + winH/2)/DH * dispH;
+  const w  = (winW/DW) * dispW;
+  const h  = (winH/DH) * dispH;
+
+  return { cx, cy, w, h };
+}
+
+function smoothBox(prev, next, k=0.25){
+  if (!prev) return next;
+  return {
+    cx: prev.cx + (next.cx-prev.cx)*k,
+    cy: prev.cy + (next.cy-prev.cy)*k,
+    w:  prev.w  + (next.w -prev.w )*k,
+    h:  prev.h  + (next.h -prev.h )*k,
+  };
+}
+
+/* ===== Aplicar caja al DOM ===== */
+function applyScanbox(box){
+  scanbox.style.width  = box.w + "px";
+  scanbox.style.height = box.h + "px";
+  scanbox.style.left   = box.cx + "px";
+  scanbox.style.top    = box.cy + "px";
+}
+
+/* ===== Rayos X con clip-path sobre el vídeo ===== */
+function applyXrayClip(box, on){
+  if (!on || !box){
+    xray.style.opacity = 0;
+    xray.style.clipPath = "polygon(0 0,0 0,0 0)";
+    return;
+  }
+  const x1 = box.cx - box.w/2, y1 = box.cy - box.h/2;
+  const x2 = box.cx + box.w/2, y2 = box.cy + box.h/2;
+  xray.style.clipPath = `polygon(${x1}px ${y1}px, ${x2}px ${y1}px, ${x2}px ${y2}px, ${x1}px ${y2}px)`;
+  xray.style.opacity = 0.9;
+}
+
+/* ===== Bucle ===== */
+function loop(){
+  if (!running) return;
+  const now = performance.now();
+
+  if (!state.scanning && !state.locked && now - state.lastDetect > 120){
+    const b = detectCard();
+    if (b) state.box = smoothBox(state.box, b);
+    state.lastDetect = now;
+  }
+  const box = state.locked ? state.lockedBox : state.box;
+  applyScanbox(box);
+  applyXrayClip(box, state.scanning);
+
+  // La barra láser y el marco los controla CSS
+  scanbox.classList.toggle("on", state.scanning);
+
+  if (state.scanning){
+    // Duración del escaneo: la láser CSS dura 1.4s por pasada;
+    // esperamos ~1.9s y lanzamos el holograma
+    if (!state._scanStart) state._scanStart = now;
+    if (now - state._scanStart >= 1900){
+      state.scanning = false;
+      state._scanStart = 0;
+      finishScan({ ...box });
+    }
+  }
+
+  requestAnimationFrame(loop);
+}
+
+/* ===== Escaneo ===== */
+function beginScan(box){
+  if (state.scanning) return;
+  if (!box) box = state.box;
+  if (!box) return;
+  state.scanning = true;
+  state.locked = true;
+  state.lockedBox = { ...box };
+  state._scanStart = 0;
+  if (navigator.vibrate) navigator.vibrate(15);
+}
+
+function finishScan(box){
+  if (!box) box = state.box;
+  if (!box) return;
+
+  // Holograma: mismo centro, misma proporción de carta (la caja ya es 5:7)
+  holo.style.width  = box.w + "px";
+  holo.style.height = box.h + "px";
+  holo.style.left   = box.cx + "px";
+  holo.style.top    = box.cy + "px";
+  holo.classList.add("on");
+
+  let key = forced;
+  if (!key || !IMG[key]){
+    const keys = Object.keys(IMG);
+    key = keys[Math.floor(Math.random()*keys.length)];
+  }
+  himg.src  = IMG[key];
+  hback.src = BACK;
+
+  // Reiniciar animaciones del flip y del bob
+  const wrap = holo.querySelector(".flipwrap");
+  wrap.style.animation = "none";
+  void wrap.offsetWidth;
+  wrap.style.animation = "";
+
+  hin.classList.remove("in","out");
+  void hin.offsetWidth;
+  hin.classList.add("in");
+
+  clearTimeout(finishScan._t);
+  finishScan._t = setTimeout(() => {
+    hin.classList.remove("in");
+    hin.classList.add("out");
+    setTimeout(() => {
+      holo.classList.remove("on");
+      hin.classList.remove("out");
+      state.locked = false;
+      state.lockedBox = null;
+    }, 520);
+  }, 3600);
+}
+
+/* ===== Gestos ===== */
+const stage = $("stage");
+const active = new Map();
+let touchStart = null;
+
+function pt(e){
+  const r = stage.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+stage.addEventListener("pointerdown", e => {
+  if (e.target.closest("#setup")) return;
+  active.set(e.pointerId, pt(e));
+
+  if (!stream){ startCamera(); return; }
+
+  if (active.size === 3){
+    active.clear();
+    openSetup();
+    return;
+  }
+
+  if (active.size === 1){
+    touchStart = { x: pt(e).x, y: pt(e).y, t: performance.now(), moved: 0 };
+  }
+});
+
+stage.addEventListener("pointermove", e => {
+  if (!active.has(e.pointerId)) return;
+  active.set(e.pointerId, pt(e));
+  if (active.size === 1 && touchStart){
+    const p = pt(e);
+    touchStart.moved = Math.max(touchStart.moved,
+      Math.hypot(p.x - touchStart.x, p.y - touchStart.y));
+  }
+});
+
+function pointerUp(e){
+  if (!active.has(e.pointerId)) return;
+  active.delete(e.pointerId);
+
+  if (active.size === 0 && touchStart){
+    const dt = performance.now() - touchStart.t;
+    const isTap = dt < 350 && touchStart.moved < 14;
+    touchStart = null;
+    if (isTap && !state.scanning){
+      // Escanear la caja detectada; si no hay, alrededor del punto
+      if (state.box) beginScan({ ...state.box });
+      else {
+        const p = pt(e);
+        const h = Math.min(state.H*0.5, 360);
+        const w = h * 5/7;
+        beginScan({ cx: p.x, cy: p.y, w, h });
+      }
+    }
+  }
+}
+stage.addEventListener("pointerup", pointerUp);
+stage.addEventListener("pointercancel", pointerUp);
+
+/* ===== Panel de carta forzada ===== */
+function openSetup(){ setup.style.display = "block"; buildSetup(); }
+function closeSetup(){ setup.style.display = "none"; }
+
+function buildSetup(){
+  suitsEl.innerHTML = "";
+  ["C","D","H","S"].forEach(s => {
+    const b = document.createElement("button");
+    b.textContent = SUIT_GLYPH[s];
+    b.dataset.suit = s;
+    if (forced && forced.endsWith(s)) b.classList.add("sel");
+    b.onclick = () => {
+      const r = ranksEl.querySelector(".sel")?.dataset.rank || "A";
+      setForced(r + s);
+    };
+    suitsEl.appendChild(b);
+  });
+
+  ranksEl.innerHTML = "";
+  RANKS.forEach(r => {
+    const b = document.createElement("button");
+    b.textContent = r;
+    b.dataset.rank = r;
+    if (forced && forced.startsWith(r)) b.classList.add("sel");
+    b.onclick = () => {
+      const s = suitsEl.querySelector(".sel")?.dataset.suit || "C";
+      setForced(r + s);
+    };
+    ranksEl.appendChild(b);
+  });
+
+  if (forced) setForced(forced, false);
+}
+
+function setForced(key, save=true){
+  forced = key;
+  [...ranksEl.children].forEach(b => b.classList.toggle("sel", key.startsWith(b.dataset.rank)));
+  [...suitsEl.children].forEach(b => b.classList.toggle("sel", key.endsWith(b.dataset.suit)));
+  if (IMG[key]){ simg.src = IMG[key]; simg.style.visibility = "visible"; }
+  else         { simg.style.visibility = "hidden"; }
+  sname.textContent = key;
+  if (save) localStorage.setItem("forcedCard", key);
+}
+
+$("ssave").onclick  = () => { if (forced) localStorage.setItem("forcedCard", forced); closeSetup(); };
+$("sclear").onclick = () => {
+  X=x; if (x>maxX) maxX=x;
       if (y<minY) minY=y; if (y>maxY) maxY=y;
     }
   }
